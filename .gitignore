@@ -21,3 +21,17 @@ tsconfig.tsbuildinfo
 analytics/youtube-topic-intelligence/data/raw/
 .env.local
 analytics/.venv/
+# YouTube Topic Intelligence (AWS): salida local de export_to_s3.py --dry-run
+analytics/youtube-topic-intelligence/aws/_build/
+# Generador de CVs: entorno local y vistas previas
+tools/resume-builder/.venv/
+tools/resume-builder/.preview/
+# Generador de CVs: inventarios de proyectos (privados, con detalles internos)
+tools/resume-builder/sources/
+# Generador de CVs: salidas y contenido por vacante (privados; el repo es público)
+tools/resume-builder/output/
+tools/resume-builder/content/*
+!tools/resume-builder/content/_template.py
+# Red de seguridad: nunca publicar CVs sueltos en public/
+public/resume-*
+.DS_Store

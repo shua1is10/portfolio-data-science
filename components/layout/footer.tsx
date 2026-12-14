@@ -22,6 +22,7 @@ const SOCIAL = [
 const FOOTER_LINKS = [
   { label: "Services", href: "/services" },
   { label: "Projects", href: "/projects" },
+  { label: "Resume",   href: "/resume"   },
   { label: "Contact",  href: "/#contact"  },
 ];
 

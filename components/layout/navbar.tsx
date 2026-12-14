@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 const NAV_LINKS = [
   { label: "Services", href: "/services" },
   { label: "Projects", href: "/projects" },
+  { label: "Resume",   href: "/resume"   },
 ];
 
 export function Navbar() {

@@ -141,7 +141,7 @@ const EXPERIENCE_ALL: ExperienceItem[] = [
   {
     id:      "facto",
     company: "FACTO",
-    role:    "Founder & Lead Data Solutions Architect",
+    role:    "Founder & CEO",
     period:  "Jan 2026 — Present",
     context: "Independent data & AI consultancy",
     current: true,

@@ -1,0 +1,5 @@
+# Extension AWS de YouTube Topic Intelligence (ademas de analytics/requirements.txt)
+pyarrow>=15
+boto3>=1.34
+# Solo para probar los SQL sin AWS (local_check.py)
+duckdb>=1.0

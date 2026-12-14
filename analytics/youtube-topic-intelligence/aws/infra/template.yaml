@@ -1,0 +1,157 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  YouTube Topic Intelligence: data lake en S3 (bronze / silver / gold), catalogo de Glue
+  y workgroup de Athena con limite de bytes escaneados por consulta.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: yti
+    AllowedPattern: "[a-z][a-z0-9]{1,15}"
+    Description: >
+      Prefijo en minusculas, sin guiones (Glue y Athena no aceptan guiones en nombres de
+      bases de datos).
+  BronzeRetentionDays:
+    Type: Number
+    Default: 90
+    Description: >
+      Dias que se conserva el crudo de la API en bronze. Contiene comentarios de terceros,
+      asi que no se guarda indefinidamente.
+  QueryScanLimitBytes:
+    Type: Number
+    Default: 1073741824
+    Description: Maximo de bytes que puede escanear una consulta del workgroup (1 GiB por defecto).
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Almacenamiento: un bucket para el lake y otro para los resultados de Athena.
+  # Ambos privados, cifrados y sin acceso publico.
+  # ---------------------------------------------------------------------------
+  DataLakeBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${ProjectName}-lake-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-bronze
+            Status: Enabled
+            Prefix: bronze/
+            ExpirationInDays: !Ref BronzeRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: project
+          Value: !Ref ProjectName
+
+  DataLakeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataLakeBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataLakeBucket.Arn
+              - !Sub "${DataLakeBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  AthenaResultsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub "${ProjectName}-athena-results-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-query-results
+            Status: Enabled
+            ExpirationInDays: 7
+      Tags:
+        - Key: project
+          Value: !Ref ProjectName
+
+  # ---------------------------------------------------------------------------
+  # Catalogo: una base de datos de Glue por capa consultable.
+  # ---------------------------------------------------------------------------
+  SilverDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "${ProjectName}_silver"
+        Description: Tablas limpias y tipadas (Parquet) a nivel video y comentario.
+
+  GoldDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "${ProjectName}_gold"
+        Description: Agregados listos para negocio (Iceberg), fuente unica para dashboards y agentes.
+
+  # ---------------------------------------------------------------------------
+  # Consulta: workgroup con ubicacion de resultados fija y limite de escaneo.
+  # ---------------------------------------------------------------------------
+  AthenaWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: !Sub "${ProjectName}-wg"
+      Description: Workgroup del proyecto YouTube Topic Intelligence.
+      State: ENABLED
+      RecursiveDeleteOption: true
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: true
+        BytesScannedCutoffPerQuery: !Ref QueryScanLimitBytes
+        EngineVersion:
+          SelectedEngineVersion: "Athena engine version 3"
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${AthenaResultsBucket}/results/"
+          EncryptionConfiguration:
+            EncryptionOption: SSE_S3
+
+Outputs:
+  DataLakeBucketName:
+    Description: Valor para YTI_S3_BUCKET.
+    Value: !Ref DataLakeBucket
+  AthenaWorkGroupName:
+    Description: Valor para YTI_ATHENA_WORKGROUP.
+    Value: !Ref AthenaWorkGroup
+  SilverDatabaseName:
+    Value: !Sub "${ProjectName}_silver"
+  GoldDatabaseName:
+    Value: !Sub "${ProjectName}_gold"
